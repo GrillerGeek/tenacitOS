@@ -55,6 +55,6 @@ jobs:
           node node_modules/typescript/bin/tsc --noEmit --incremental false
           cp package.json package-lock.json "$VALIDATION_ROOT/production/"
           node "$npm_cli" ci --prefix "$VALIDATION_ROOT/production" --omit=dev --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-          node node_modules/next/dist/bin/next build --webpack
+          node "$npm_cli" run build
           sha256sum --check "$VALIDATION_ROOT/source-inputs.sha256"
           VALIDATE
