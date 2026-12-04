@@ -1,0 +1,59 @@
+name: Source validation
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  source-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Clean installs, fixtures, types and production build
+        shell: bash
+        run: |
+          set -euo pipefail
+          node_binary="$(command -v node)"
+          node_directory="$(dirname "$node_binary")"
+          validation_root="$RUNNER_TEMP/tenacitos-source-validation"
+          mkdir -p "$validation_root/home/tmp" "$validation_root/home/openclaw/workspace" "$validation_root/production"
+          env -i \
+            PATH="$node_directory:/usr/bin:/bin" \
+            HOME="$validation_root/home" \
+            TMPDIR="$validation_root/home/tmp" \
+            CI=true \
+            NEXT_TELEMETRY_DISABLED=1 \
+            OPENCLAW_DIR="$validation_root/home/openclaw" \
+            OPENCLAW_WORKSPACE="$validation_root/home/openclaw/workspace" \
+            AUTH_SECRET=source-validation-only-not-a-production-secret \
+            NPM_CONFIG_USERCONFIG=/dev/null \
+            NPM_CONFIG_GLOBALCONFIG=/dev/null \
+            NPM_CONFIG_CACHE="$validation_root/home/npm-cache" \
+            VALIDATION_ROOT="$validation_root" \
+            PROJECT_DIRECTORY="$GITHUB_WORKSPACE" \
+            /bin/bash --noprofile --norc <<'VALIDATE'
+          set -euo pipefail
+          cd "$PROJECT_DIRECTORY"
+          node -e "const fs=require('node:fs'); if(fs.readdirSync('.').some(n=>n==='.env'||(n.startsWith('.env.')&&n!=='.env.example')||n==='.npmrc')) throw Error('Unexpected environment or registry configuration file')"
+          sha256sum package.json package-lock.json next.config.mjs > "$VALIDATION_ROOT/source-inputs.sha256"
+          npm install --prefix "$VALIDATION_ROOT/tool" npm@11.21.3 --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          node -e "if(require(process.argv[1]).version!=='11.21.3')throw Error('Unexpected npm version')" "$VALIDATION_ROOT/tool/node_modules/npm/package.json"
+          npm_cli="$VALIDATION_ROOT/tool/node_modules/npm/bin/npm-cli.js"
+          node "$npm_cli" ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          node --test tests/cross-spawn-security.test.mjs tests/dependency-compatibility.test.mjs
+          node node_modules/eslint/bin/eslint.js tests/cross-spawn-security.test.mjs tests/dependency-compatibility.test.mjs
+          node node_modules/typescript/bin/tsc --noEmit --incremental false
+          cp package.json package-lock.json "$VALIDATION_ROOT/production/"
+          node "$npm_cli" ci --prefix "$VALIDATION_ROOT/production" --omit=dev --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          node node_modules/next/dist/bin/next build --webpack
+          sha256sum --check "$VALIDATION_ROOT/source-inputs.sha256"
+          VALIDATE
