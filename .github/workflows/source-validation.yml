@@ -26,6 +26,7 @@ jobs:
           node_directory="$(dirname "$node_binary")"
           validation_root="$RUNNER_TEMP/tenacitos-source-validation"
           mkdir -p "$validation_root/home/tmp" "$validation_root/home/openclaw/workspace" "$validation_root/production"
+          touch "$validation_root/home/npm-user.npmrc" "$validation_root/home/npm-global.npmrc"
           env -i \
             PATH="$node_directory:/usr/bin:/bin" \
             HOME="$validation_root/home" \
@@ -35,8 +36,8 @@ jobs:
             OPENCLAW_DIR="$validation_root/home/openclaw" \
             OPENCLAW_WORKSPACE="$validation_root/home/openclaw/workspace" \
             AUTH_SECRET=source-validation-only-not-a-production-secret \
-            NPM_CONFIG_USERCONFIG=/dev/null \
-            NPM_CONFIG_GLOBALCONFIG=/dev/null \
+            NPM_CONFIG_USERCONFIG="$validation_root/home/npm-user.npmrc" \
+            NPM_CONFIG_GLOBALCONFIG="$validation_root/home/npm-global.npmrc" \
             NPM_CONFIG_CACHE="$validation_root/home/npm-cache" \
             VALIDATION_ROOT="$validation_root" \
             PROJECT_DIRECTORY="$GITHUB_WORKSPACE" \
