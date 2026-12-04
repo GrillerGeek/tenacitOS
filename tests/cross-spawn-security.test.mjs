@@ -1,12 +1,13 @@
-const { test } = require('node:test')
-const assert = require('node:assert/strict')
-const { createRequire } = require('node:module')
-const fs = require('node:fs')
-const os = require('node:os')
-const path = require('node:path')
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+const rootRequire = createRequire(import.meta.url)
 
 for (const parent of ['eslint', 'cross-env']) {
-  const parentRequire = createRequire(require.resolve(parent))
+  const parentRequire = createRequire(rootRequire.resolve(parent))
   const spawn = parentRequire('cross-spawn')
   test(`${parent} resolves the supported security release`, () => {
     assert.equal(parentRequire('cross-spawn/package.json').version, '7.1.2')
@@ -42,7 +43,7 @@ for (const parent of ['eslint', 'cross-env']) {
 }
 
 test('actual ESLint API still reports a known lint violation', async () => {
-  const { ESLint } = require('eslint')
+  const { ESLint } = await import('eslint')
   const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: [{ rules: { semi: ['error', 'always'] } }] })
   const [result] = await eslint.lintText('const value = 1\n')
   assert.equal(result.errorCount, 1)
